@@ -50,3 +50,48 @@ Here, $x_i$ is a data point, $z_i$ is its cluster assignment, and $\mu_{z_i}$ is
 
 - With a single integer-array index, its position in the brackets determines the axis it indexes: `a[idx]` indexes axis 0, while `a[:, idx]` indexes axis 1. The index array shape replaces that axis in the result, and unindexed axes remain in order.
 - For example, if `a` has shape `(K, C)` and `idx` has shape `(H, W)`, then `a[idx]` has shape `(H, W, C)`.
+## ML
+
+### General principles
+
+- **Define the outcome first:** build the label (e.g., sign of year-over-year change → Up/Down), then build predictors only from data *before* the prediction period — no leakage from the future.
+- **Fair experiments vary one thing at a time:** to compare two choices (features, algorithms), hold everything else fixed — same classifier, same hyperparameters, same data window, same CV folds. Only the factor under study changes.
+- **Reuse the same CV fold object** for both experimental arms → paired comparison, lower variance in the estimated difference.
+- **Report conclusions with caveats:** effect size (is a +0.005 AUC gain meaningful even if significant?), sample size, and conditionality on fixed choices (classifier, window, hyperparameters).
+- **Environment ≠ code bug:** `ModuleNotFoundError` in a notebook means the *kernel's* environment lacks the package — install into that interpreter (check which one the kernel uses), not whatever `python` is on your PATH.
+
+### Evaluation
+
+- **AUC/AUROC:** probability the classifier ranks a random positive above a random negative. 1.0 = perfect, 0.5 = coin flip. Computed from `predict_proba`, never from hard `predict`.
+- **AUC granularity on small test sets:** with $P$ positives and $N$ negatives, AUC is based on $P \times N$ pairs; each pair flip moves AUC by $1/(P \cdot N)$. Tiny folds (8 samples → 15 pairs) ⇒ wildly noisy per-fold AUCs (e.g., 0.27–0.87). That's *why* you average many folds.
+- **k-fold CV:** smaller $k$ → bigger validation sets → more stable per-fold estimates; larger $k$ → more training data per fold. Stratified keeps class balance per fold.
+- **Hypothesis test on fold AUCs:** regress `auc ~ model` (OLS); the model coefficient = mean difference, its p-value tests significance.
+- **p-value interpretation:** p = 0.95 means the observed difference is fully consistent with chance — you *fail to find evidence* of a difference. It is NOT "95% probability it's noise," and you never *prove* the null (absence of evidence ≠ evidence of absence).
+- **ROC curve reading:** each point = (FPR, TPR) at some threshold; good classifiers bow to the top-left; the diagonal = random guessing.
+- **Jitter/strip plots of per-fold AUCs:** compare position (which setting is better) and overlap (is the difference noise).
+
+### Feature engineering
+
+- **Wide vs. tidy:** models want one row per example (pivot tidy data to entity × time-columns); plotting/grouping wants tidy (one row per observation).
+- **Z-score:** $z = (x - \text{mean}) / \text{std}$ = "how many standard deviations from the mean." Mean 0, std 1 after transform. Watch operator precedence: `(x - x.mean()) / x.std()`, *not* `x - x.mean()/x.std()`.
+- **Per-group standardization** (z-score within each group/region) removes the group's overall *level*, keeping only the *shape/trend* of its trajectory — tests whether level or dynamics carry the signal.
+- **Differencing:** `X[:,1:] - X[:,:-1]` turns levels into period-to-period changes — another way to remove level.
+- **Sanity-check features:** shapes match, no NaNs (std = 0 → NaN z-scores), and row order of X aligns exactly with y (sort both by the same key; assert it).
+
+### Classification
+
+#### Random forest
+
+- **Splits on thresholds**, so it is insensitive to monotonic feature scaling *within* a feature — but per-sample (per-group) standardization changes what information exists, not just its scale, so it can matter.
+- **More trees ≠ significantly better:** differences between reasonable hyperparameter settings are often within noise; test before claiming.
+- **Use `predict_proba(X)[:, 1]` for ranking metrics** like ROC/AUC, not hard `predict` labels.
+
+## Pandas
+
+- **Strings vs. datetimes (pandas 3.x):** comparison operators coerce (`df.time >= "2014-01-01"` works), but membership does **not** — `isin([...strings])` and `query('time in @strings')` silently match nothing. Convert explicitly: `pd.to_datetime([...])`. Same for column lookup after pivoting on a datetime: use `pd.Timestamp('2017-12-01')`, not the string.
+- **No chained comparisons on Series:** `df[a <= df.col < b]` fails; use `(df.col >= a) & (df.col < b)` with parentheses around each condition.
+- **`groupby().transform()`** returns a Series aligned to the original rows — perfect for per-group z-scores assigned back as a column; `agg()` collapses to one row per group.
+- **`pivot(index, columns, values)`** reshapes long → wide and sorts by index — exploit that for aligning X with y, and verify with an `assert`.
+- **DataFrame vs. ndarray indexing:** `X[train]` with an integer array works on NumPy arrays but not DataFrames (integers = column labels). Use `.to_numpy()` or `.iloc[train]`.
+- **`concat` copies data:** mutating the input frames *after* `pd.concat` does not affect the result — add label columns *before* concatenating.
+- **Method names:** it's `sort_values('col')`, not `sort()`; `.where(cond, other)` keeps values where cond is True and replaces where False.

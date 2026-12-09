@@ -103,10 +103,13 @@ Here, $x_i$ is a data point, $z_i$ is its cluster assignment, and $\mu_{z_i}$ is
 - **Shortest paths:** BFS explores vertices in nondecreasing distance from the source; in an unweighted graph, the first discovered target has minimum path length.
 - **Queue states:** Enqueue each complete state as one item, e.g., `(node, distance)`, rather than separate components.
 - **Visited timing:** Mark a vertex visited when enqueueing it to avoid duplicate queue entries and redundant exploration.
-- **Safe indexing:** Check bounds before indexing; short-circuit Boolean operators can guard potentially invalid accesses.
 - **Goal conditions:** Define precisely when a goal is reached, including exclusions, and distinguish reaching the goal from taking a step beyond it.
 - **Distance semantics:** Specify what one edge or step represents and update the counter consistently.
 - **In-place visitation:** Reusing input storage for visited markers saves a separate visited structure but mutates the input.
-- **Python closure scope:** Inner functions can read enclosing bindings; `nonlocal` is needed when rebinding a variable from an enclosing function scope.
 - **Complexity:** BFS takes `O(V + E)` time and `O(V)` auxiliary space when each vertex is enqueued once with adjacency-list representation.
 - **Edge cases:** Test empty inputs, unreachable goals, source equal to goal, boundary conditions, and multiple targets.
+
+### Python
+
+- **Safe indexing:** Check bounds before indexing; short-circuit Boolean operators can guard potentially invalid accesses.
+- **Python closure scope:** Inner functions can read enclosing bindings; `nonlocal` is needed when rebinding a variable from an enclosing function scope.
